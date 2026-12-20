@@ -129,7 +129,7 @@ export function start(api) {
         </div>
         ${P.recipientId === "other" ? `<div style="margin-top:12px"><input type="text" id="otherName" placeholder="Their name" value="${esc(P.otherName)}" /></div>` : ""}</div>
         <div class="field"><span class="flabel">Their WhatsApp number</span><input type="text" id="phone" inputmode="tel" autocomplete="off" placeholder="+91 98765 43210" value="${esc(P.phone)}" />
-          <div class="help">On delivery they get a WhatsApp message saying who planned the surprise and who chipped in. About 10 minutes before, a short heads-up to go to the gate, without names.</div></div>
+          <div class="help">As soon as the order goes to Swiggy, they get a WhatsApp message saying who planned the surprise, who chipped in, and where and when it arrives.</div></div>
         <div class="field"><span class="flabel">Occasion</span><div class="chips">${S.cat.OCCASIONS.map((x) => `<button class="chip ${P.occasion === x.id ? "on" : ""}" data-occ="${x.id}">${x.img} ${esc(x.label)}</button>`).join("")}</div></div>
         <div class="field"><span class="flabel">Deliver exactly at</span>
           <div class="row2"><select id="date" aria-label="Date">${dateOptions().map((o) => `<option value="${o.v}" ${o.v === P.date ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
@@ -290,7 +290,7 @@ export function start(api) {
       review: `Check the items and total, then approve.`,
       pool: b.pool.phase === "REQUESTS" ? `${ps.accepted + ps.declined} of ${ps.invitedCount} replied · ${ps.accepted} in, ${ps.declined} out` : `${rupee(ps.paid)} of ${rupee(ps.due)} paid`,
       scheduled: b.nextDispatch ? `We'll send the order to Swiggy at ${clock12(b.nextDispatch)} so it reaches ${d} by ${clock12(b.target)}.` : `Delivering to ${d} at ${clock12(b.target)}.`,
-      preparing: `Being packed for ${b.recipientName}. Delivery by ${clock12(b.target)}.`, onway: `For ${b.recipientName} · due ${clock12(b.target)}`, arriving: `${b.recipientName} has been told to head to ${d}.`,
+      preparing: `Being packed for ${b.recipientName}. Delivery by ${clock12(b.target)}.`, onway: `For ${b.recipientName} · due ${clock12(b.target)}`, arriving: `${b.recipientName} knows it's coming to ${d}.`,
       delivered: `Delivered to ${d} for ${b.recipientName}.`, attention: "Nothing has been ordered yet.", cancelled: "No Swiggy order was placed.",
     }[stg];
     const etaBlock = stg === "delivered" ? `<b>${clock12(lastDelivered)}</b><span>${dur(Math.abs(b.target - lastDelivered))} ${lastDelivered <= b.target ? "before" : "after"} ${clock12(b.target)}</span>`
@@ -365,9 +365,9 @@ export function start(api) {
     const tag = (m) => ({ sent: "Sent via WhatsApp", simulated: "Simulated in this demo", failed: `Not sent: ${m.error}`, no_number: "No WhatsApp number" }[m.status] || "");
     const bubble = (text, at, note) => `<div class="wa-b"><div>${esc(text).replace(/\n/g, "<br>")}</div><span>${note ? esc(note) + " · " : ""}${at ? clock12(at) : ""}${at ? " ✓✓" : ""}</span></div>`;
     return `<div class="panel"><h3>WhatsApp to ${esc(b.recipientName)}</h3>
-      <p class="sub">${b.recipientPhone ? esc(b.recipientPhone) : "No number added"} · ${reveal ? "Sent on delivery" : "The reveal goes out the moment it's delivered"}</p>
+      <p class="sub">${b.recipientPhone ? esc(b.recipientPhone) : "No number added"} · ${reveal ? "Sent when the order went to Swiggy" : `Sends the moment the order goes to Swiggy${b.nextDispatch ? `, around ${clock12(Math.max(...b.legs.map((l) => l.plan.placeAt)))}` : ""}`}</p>
       <div class="wa">${sent.map((m) => bubble(m.text, m.at, tag(m))).join("")}
-        ${reveal ? "" : `<div class="wa-b pending"><div>${esc(b.revealPreview).replace(/\n/g, "<br>")}</div><span>Preview · sends on delivery</span></div>`}</div>
+        ${reveal ? "" : `<div class="wa-b pending"><div>${esc(b.revealPreview).replace(/\n/g, "<br>")}</div><span>Preview · sends when the order goes to Swiggy</span></div>`}</div>
       ${b.revealLink ? `<a class="btn line sm wa-link" href="${esc(b.revealLink)}" target="_blank" rel="noopener">Open in WhatsApp</a>` : ""}</div>`;
   }
 

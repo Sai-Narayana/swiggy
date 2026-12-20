@@ -12,7 +12,7 @@ import { planLeg, arrivalVerdict } from "./planner.js";
 import { authHash, verify, cartTotal } from "./authz.js";
 import { makePool, previewShares, lockShares, allReplied, poolStatus, coverRemaining, refundAll } from "./pool.js";
 import { heuristicConcierge, budgetRange, toLegs } from "./concierge.js";
-import { headsUpText, revealText, waLink } from "./messages.js";
+import { revealText, waLink } from "./messages.js";
 
 export const RULES = {
   minLeadHours: 24,
@@ -21,7 +21,6 @@ export const RULES = {
   replanOffsetsMin: [180, 60],
   reapproveCutoffMin: 20,
   trackEveryMin: 2,
-  recipientNudgeMin: 10,
   foodCap: 1000,
   repriceRounds: 6,
 };
@@ -355,6 +354,8 @@ export class Engine {
       const order = { orderId: r.data.orderId, server, placedAt: this.now(), total: r.data.cartTotal ?? r.data.totalAmount, status: "PLACED" };
       b.orders.push(order);
       this.log(b.id, "Dispatcher", `✅ ${placeTool} OK (Swiggy Money): ${order.orderId}, ₹${order.total}, ${Math.round((b.target - order.placedAt) / MIN)} min before delivery time.`);
+      // Once every order of this surprise is with Swiggy, tell the recipient who planned it.
+      if (!b.revealSent && b.legs.every((x) => x.status === "PLACED" || x.status === "DELIVERED")) { b.revealSent = true; await this.sendWhatsApp(b, "reveal", revealText(b)); }
       this.schedule(b.id, this.now() + MIN, "track", { orderId: order.orderId, server });
     });
   }
@@ -366,10 +367,6 @@ export class Engine {
     const r = await this.call(server, server === "instamart" ? "track_order" : "track_food_order", { orderId, ...(server === "instamart" ? { lat: b.dropPoint.lat, lng: b.dropPoint.lng } : {}) }, b.id);
     if (!r.success) { this.schedule(b.id, this.now() + RULES.trackEveryMin * MIN, "track", { orderId, server }); return; }
     o.status = r.data.status; o.etaMinutes = r.data.etaMinutes;
-    if (!b.recipientNudged && r.data.status !== "DELIVERED" && r.data.etaMinutes <= RULES.recipientNudgeMin) {
-      b.recipientNudged = true; b.nudge = { at: this.now(), eta: r.data.etaMinutes };
-      await this.sendWhatsApp(b, "headsup", headsUpText(b, r.data.etaMinutes), { etaMin: r.data.etaMinutes });
-    }
     if (r.data.status === "DELIVERED") {
       o.deliveredAt = r.data.deliveredAt ? Date.parse(r.data.deliveredAt) : this.now();
       o.verdict = arrivalVerdict(b.target, o.deliveredAt);
@@ -387,16 +384,15 @@ export class Engine {
     const reimb = b.pool.members.filter((m) => !m.organiser && m.paid).reduce((s, m) => s + m.share, 0);
     b.settlement = { organiserReimbursed: reimb, spentViaSwiggyPay: b.orders.reduce((s, o) => s + (o.total || 0), 0) };
     b.onTime = b.orders.every((o) => o.verdict?.onTime);
-    await this.sendWhatsApp(b, "reveal", revealText(b));
     this.log(b.id, "Pool", `Settled: ₹${reimb} from friends released to ${b.pool.members[0].short}. Drop-point address deleted.`);
     if (b.pool.mode === "split") this.log(b.id, "Tracker", `💌 To friends: "${b.recipientName} got the surprise ${b.onTime ? "right on time" : "(a little off-time)"}. Thanks for chipping in!"`, "friends");
   }
 
   // ---------- WhatsApp to the recipient ----------
-  async sendWhatsApp(b, kind, text, extra = {}) {
+  async sendWhatsApp(b, kind, text) {
     const msg = { kind, at: this.now(), to: b.recipientPhone || null, text, status: "simulated" };
     if (this.whatsappSender && b.recipientPhone) {
-      try { Object.assign(msg, await this.whatsappSender({ kind, to: b.recipientPhone, booking: b, ...extra })); }
+      try { Object.assign(msg, await this.whatsappSender({ kind, to: b.recipientPhone, booking: b })); }
       catch (e) { msg.status = "failed"; msg.error = e.message; }
     } else if (!b.recipientPhone) msg.status = "no_number";
     b.whatsapp.push(msg);
