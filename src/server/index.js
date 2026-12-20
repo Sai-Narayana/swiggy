@@ -8,6 +8,7 @@ import { Engine } from "../core/engine.js";
 import { VirtualClock } from "../core/clock.js";
 import { createSwiggyClient } from "./mcpClient.js";
 import { makeLlmConcierge } from "./llmConcierge.js";
+import * as demo from "../core/demoData.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const MODE = process.env.SWIGGY_MODE || "mock";
@@ -32,11 +33,15 @@ const wrap = (fn) => async (req, res) => {
 };
 
 app.get("/api/state", wrap(() => ({ ...engine.snapshot(), mode: MODE, concierge: concierge ? "llm" : "heuristic" })));
-app.post("/api/propose", wrap((req) => engine.proposeBundle(req.body)));
+app.get("/api/catalog", wrap(() => demo));
+app.post("/api/bundle", wrap((req) => engine.autoBundle(req.body)));
+app.post("/api/price", wrap((req) => engine.price(req.body.legs)));
 app.post("/api/bookings", wrap((req) => engine.createBooking(req.body)));
 app.post("/api/bookings/:id/authorise", wrap((req) => engine.authorise(req.params.id)));
 app.post("/api/bookings/:id/pay", wrap((req) => engine.pay(req.params.id, req.body.memberId)));
-app.post("/api/bookings/:id/topup", wrap((req) => engine.topUp(req.params.id)));
+app.post("/api/bookings/:id/respond", wrap((req) => engine.respond(req.params.id, req.body.memberId, !!req.body.accept)));
+app.post("/api/bookings/:id/payall", wrap((req) => engine.payAll(req.params.id)));
+app.post("/api/bookings/:id/cancel", wrap((req) => engine.cancel(req.params.id)));
 app.post("/api/bookings/:id/decline", wrap((req) => engine.recipientDecline(req.params.id)));
 app.post("/api/clock", wrap(async (req) => {
   if (req.body.speed != null) clock.setSpeed(Number(req.body.speed));

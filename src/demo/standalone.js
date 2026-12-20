@@ -4,6 +4,7 @@ import { start } from "../../public/app.js";
 import { Engine } from "../core/engine.js";
 import { VirtualClock } from "../core/clock.js";
 import { createMockSwiggy } from "../../mock-swiggy/tools.js";
+import * as demo from "../core/demoData.js";
 
 const clock = new VirtualClock(Date.now(), 1);
 const mock = createMockSwiggy({ now: () => clock.now() });
@@ -14,13 +15,16 @@ setInterval(async () => { if (ticking) return; ticking = true; try { await engin
 const ok = async (fn) => JSON.parse(JSON.stringify(await fn())); // detach from engine state like a network hop
 start({
   standalone: true,
-  label: "Standalone demo · mock Swiggy in browser",
+  catalog: () => ok(() => demo),
   state: () => ok(() => ({ ...engine.snapshot(), mode: "browser", concierge: "heuristic" })),
-  propose: (b) => ok(() => engine.proposeBundle(b)),
+  bundle: (b) => ok(() => engine.autoBundle(b)),
+  price: (legs) => ok(() => engine.price(legs)),
   create: (b) => ok(() => engine.createBooking(b)),
   authorise: (id) => ok(() => engine.authorise(id)),
+  respond: (id, m, a) => ok(() => engine.respond(id, m, a)),
   pay: (id, m) => ok(() => engine.pay(id, m)),
-  topup: (id) => ok(() => engine.topUp(id)),
+  payAll: (id) => ok(() => engine.payAll(id)),
+  cancel: (id) => ok(() => engine.cancel(id)),
   decline: (id) => ok(() => engine.recipientDecline(id)),
   clock: async (b) => { if (b.speed != null) clock.setSpeed(b.speed); if (b.jump === "next") { const n = engine.nextEventAt(); if (n) clock.jumpTo(n); await engine.tick(); } return { now: clock.now() }; },
   dev: async (lever, b) => {

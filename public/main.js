@@ -8,16 +8,18 @@ const j = async (method, url, body) => {
   return d;
 };
 
-const state = await j("GET", "/api/state");
 start({
   standalone: false,
-  label: `Live · Swiggy MCP (${state.mode === "mock" ? "local stub" : state.mode})`,
+  catalog: () => j("GET", "/api/catalog"),
   state: () => j("GET", "/api/state"),
-  propose: (b) => j("POST", "/api/propose", b),
+  bundle: (b) => j("POST", "/api/bundle", b),
+  price: (legs) => j("POST", "/api/price", { legs }),
   create: (b) => j("POST", "/api/bookings", b),
   authorise: (id) => j("POST", `/api/bookings/${id}/authorise`),
+  respond: (id, memberId, accept) => j("POST", `/api/bookings/${id}/respond`, { memberId, accept }),
   pay: (id, memberId) => j("POST", `/api/bookings/${id}/pay`, { memberId }),
-  topup: (id) => j("POST", `/api/bookings/${id}/topup`),
+  payAll: (id) => j("POST", `/api/bookings/${id}/payall`),
+  cancel: (id) => j("POST", `/api/bookings/${id}/cancel`),
   decline: (id) => j("POST", `/api/bookings/${id}/decline`),
   clock: (b) => j("POST", "/api/clock", b),
   dev: (lever, b) => j("POST", `/api/dev/${lever}`, b),

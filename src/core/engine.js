@@ -376,7 +376,7 @@ export class Engine {
     if (!r.success) { this.schedule(b.id, this.now() + RULES.trackEveryMin * MIN, "track", { orderId, server }); return; }
     o.status = r.data.status; o.etaMinutes = r.data.etaMinutes;
     if (!b.recipientNudged && r.data.status !== "DELIVERED" && r.data.etaMinutes <= RULES.recipientNudgeMin) {
-      b.recipientNudged = true;
+      b.recipientNudged = true; b.nudge = { at: this.now(), eta: r.data.etaMinutes };
       this.log(b.id, "Tracker", `📲 To ${b.recipientName}: "Something's arriving for you at ${b.dropPoint.label || b.dropPoint.displayText} in about ${r.data.etaMinutes} min."`, "recipient");
     }
     if (r.data.status === "DELIVERED") {

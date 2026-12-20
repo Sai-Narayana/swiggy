@@ -32,7 +32,7 @@ export function makeLlmConcierge({ apiKey = process.env.ANTHROPIC_API_KEY } = {}
   if (!apiKey) return null;
   return async function llmConcierge(callTool, input) {
     const seen = new Map(); // id -> {price,server}
-    const messages = [{ role: "user", content: `Occasion: ${input.occasion}. Recipient likes: ${input.likes || "unknown"}. Budget: ₹${input.budget}. Bakery cake from Swiggy Food wanted: ${!!input.includeBakery}.` }];
+    const messages = [{ role: "user", content: `Occasion: ${input.occasion}. Recipient interests: ${(input.interests || []).join(", ") || input.likes || "unknown"}. Budget: ₹${input.budget} (±${input.tolerancePct ?? 10}%). Delivery at hour ${new Date((input.target || Date.now()) + 5.5 * 3600_000).getUTCHours()}:00 IST, so only pick restaurants open then. Include one Food dish if an interest is a food.` }];
     const trace = [];
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -62,8 +62,8 @@ export function makeLlmConcierge({ apiKey = process.env.ANTHROPIC_API_KEY } = {}
 
 function index(name, r, seen) {
   if (!r?.success) return;
-  if (name === "search_products") for (const p of r.data.products) for (const v of p.variations) if (v.inStock) seen.set(v.spinId, { price: v.price, skuId: v.skuId, name: `${p.name} (${v.label})` });
-  if (name === "search_menu") for (const i of r.data.items) seen.set(i.itemId, { price: i.price, name: i.name, restaurantId: i.restaurantId });
+  if (name === "search_products") for (const p of r.data.products) for (const v of p.variations) if (v.inStock) seen.set(v.spinId, { price: v.price, skuId: v.skuId, img: p.imageEmoji, name: `${p.name} (${v.label})` });
+  if (name === "search_menu") for (const i of r.data.items) seen.set(i.itemId, { price: i.price, name: i.name, img: i.imageEmoji, restaurantId: i.restaurantId });
 }
 
 function validate(proposal, seen, trace) {
@@ -75,8 +75,8 @@ function validate(proposal, seen, trace) {
       const s = seen.get(key);
       if (!s) throw new Error(`LLM proposed unseen id ${key}`); // reject hallucinated IDs
       items.push(leg.server === "instamart"
-        ? { spinId: key, skuId: s.skuId, name: s.name, price: s.price, quantity: it.quantity || 1 }
-        : { itemId: key, name: s.name, price: s.price, quantity: it.quantity || 1 });
+        ? { spinId: key, skuId: s.skuId, name: s.name, img: s.img, price: s.price, quantity: it.quantity || 1, why: ["Picked by Claude"], score: 1 }
+        : { itemId: key, name: s.name, img: s.img, price: s.price, quantity: it.quantity || 1, why: ["Picked by Claude"], score: 1 });
     }
     if (items.length) legs.push(leg.server === "food" ? { server: "food", restaurantId: leg.restaurantId || seen.get(items[0].itemId).restaurantId, items } : { server: "instamart", items });
   }
