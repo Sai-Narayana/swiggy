@@ -17,6 +17,7 @@ async function makeEngine() {
   if (MODE === "mcp") {
     const { createSwiggyClient } = await import("../src/server/mcpClient.js");
     const sw = await createSwiggyClient({ mode: "mock", now: () => clock.now() });
+    await sw.dev.balance(3000); // shared stub process: reset wallet per scenario
     return { engine: new Engine({ callTool: sw.call, clock }), clock, dev: sw.dev, close: sw.close };
   }
   const mock = createMockSwiggy({ now: () => clock.now() });
