@@ -69,7 +69,7 @@ const scenarios = {
     assert.equal(v.status, "DELIVERED"); assert.ok(v.onTime);
     await close();
   },
-  async "Optional: 2 decline, shares re-split; WhatsApp sent at dispatch names who chipped in"() {
+  async "Optional: 2 decline, shares re-split; WhatsApp reveal names who chipped in"() {
     const { engine, clock, close } = await makeEngine();
     const { b } = await book(engine);
     const fr = b.pool.members.filter((m) => !m.organiser);
@@ -82,13 +82,10 @@ const scenarios = {
     await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
     const v = engine.view(b.id);
     assert.equal(v.status, "DELIVERED");
-    // WhatsApp: one reveal, sent right after the last order went to Swiggy (before delivery).
-    assert.equal(v.whatsapp.length, 1, "exactly one WhatsApp message");
-    const reveal = v.whatsapp[0];
-    const lastPlaced = Math.max(...v.orders.map((o) => o.placedAt)), firstDelivered = Math.min(...v.orders.map((o) => o.deliveredAt));
-    assert.ok(reveal.at >= lastPlaced && reveal.at - lastPlaced < MIN, "sent right after dispatch");
-    assert.ok(reveal.at < firstDelivered, "sent before delivery");
-    assert.ok(reveal.text.includes("12:00 AM") && reveal.text.includes(DROP.label), "says where and when");
+    // WhatsApp: heads-up has no names; reveal names organiser + friends who paid, not those who declined.
+    const heads = v.whatsapp.find((m) => m.kind === "headsup"), reveal = v.whatsapp.find((m) => m.kind === "reveal");
+    assert.ok(heads && reveal, "both WhatsApp messages sent");
+    assert.ok(!heads.text.includes("Rahul"), "heads-up must not reveal the organiser");
     assert.ok(reveal.text.includes("Rahul Sharma") && reveal.text.includes(fr[1].short) && reveal.text.includes(fr[3].short), reveal.text);
     assert.ok(!reveal.text.includes(fr[0].short) && !reveal.text.includes(fr[2].short), "decliners not named");
     assert.ok(reveal.text.includes("Happy birthday"), "card message included");

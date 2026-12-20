@@ -8,20 +8,23 @@ export function contributors(b) {
   return { organiser: org.name, organiserShort: org.short || org.name, friends };
 }
 
-const clock12 = (ts) => { const d = new Date(ts + 5.5 * 3600_000); let h = d.getUTCHours(); const m = String(d.getUTCMinutes()).padStart(2, "0"); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return `${h}:${m} ${ap}`; };
-
-// Sent right after the order(s) go to Swiggy: who planned it, who chipped in, where and when it arrives.
-export function revealText(b) {
-  const c = contributors(b);
-  const who = c.friends.length ? `${c.organiser} planned a surprise for you, with ${list(c.friends)} chipping in` : `${c.organiser} planned a surprise for you`;
-  return `🎉 Surprise, ${b.recipientName}! ${who}. It's on its way to ${b.dropPoint.label || b.dropPoint.displayText} and arrives around ${clock12(b.target)}.${b.message ? `\n\nTheir message: “${b.message}”` : ""}\n\nDelivered by Swiggy via Little Surprise.`;
+// Sent about 10 minutes before arrival: no names, so the surprise holds.
+export function headsUpText(b, etaMin) {
+  return `Hi ${b.recipientName}! 🎁 Something special is arriving for you at ${b.dropPoint.label || b.dropPoint.displayText} in about ${etaMin} minutes. Please head there to collect it.`;
 }
 
-// Parameters for the approved WhatsApp template `surprise_reveal`:
-// "🎉 Surprise, {{1}}! {{2}} planned a surprise for you{{3}}. It's on its way to {{4}} and arrives around {{5}}. Their message: “{{6}}” Delivered by Swiggy via Little Surprise."
+// Sent on delivery: reveals who planned it and who chipped in.
+export function revealText(b) {
+  const c = contributors(b);
+  const who = c.friends.length ? `${c.organiser} planned this surprise, with ${list(c.friends)} chipping in` : `${c.organiser} planned and gifted this surprise`;
+  return `🎉 Surprise, ${b.recipientName}! ${who}.${b.message ? `\n\nTheir message: “${b.message}”` : ""}\n\nDelivered by Swiggy via Little Surprise.`;
+}
+
+// Template parameters for the approved WhatsApp template `surprise_reveal`:
+// "🎉 Surprise, {{1}}! {{2}} planned this surprise{{3}}. Their message: “{{4}}” Delivered by Swiggy via Little Surprise."
 export function revealTemplateParams(b) {
   const c = contributors(b);
-  return [b.recipientName, c.organiser, c.friends.length ? `, with ${list(c.friends)} chipping in` : "", b.dropPoint.label || b.dropPoint.displayText, clock12(b.target), b.message || "Have a great day!"];
+  return [b.recipientName, c.organiser, c.friends.length ? `, with ${list(c.friends)} chipping in` : "", b.message || "Have a great day!"];
 }
 
 export const waLink = (phone, text) => `https://wa.me/${String(phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;

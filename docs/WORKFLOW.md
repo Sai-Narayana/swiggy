@@ -34,9 +34,9 @@ friends pay ─────────────────►   reminders T
                                                                           get_payment_options (swiggyMoney.available?)
                                                                           checkout / place_food_order  paymentMethod:"SwiggyPay"
                                  ambiguous failure → get_orders / get_food_orders first, never blind retry
-                                 all orders placed → WhatsApp to recipient: who planned it, who chipped in, where & when
                                8 TRACKER every 2 min ──────────────────► track_order / track_food_order
-  on-time verdict (window T−10 … T+2)
+recipient WhatsApp: heads-up at ETA ≤10m (no names)  on-time verdict (window T−10 … T+2)
+                                 all delivered → WhatsApp reveal to recipient (who planned it, who chipped in, card message)
                                  → delete_address, escrow reimburses organiser, thank-you to friends
 ```
 
