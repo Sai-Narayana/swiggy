@@ -44,7 +44,7 @@ export function createMockSwiggy({ now = () => Date.now(), seed = 7 } = {}) {
   function imCartView() {
     const lines = state.imCart.items.map((i) => {
       const f = findSku(i.spinId);
-      return { spinId: i.spinId, skuId: f.v.skuId, name: `${f.p.name} (${f.v.label})`, quantity: i.quantity, unitPrice: price(f.v), total: price(f.v) * i.quantity };
+      return { spinId: i.spinId, skuId: f.v.skuId, imageEmoji: f.p.img, name: `${f.p.name} (${f.v.label})`, quantity: i.quantity, unitPrice: price(f.v), total: price(f.v) * i.quantity };
     });
     const itemTotal = lines.reduce((s, l) => s + l.total, 0);
     const deliveryFee = itemTotal >= 499 ? 0 : 30;
@@ -60,7 +60,7 @@ export function createMockSwiggy({ now = () => Date.now(), seed = 7 } = {}) {
     const r = FOOD_RESTAURANTS.find((x) => x.restaurantId === state.foodCart.restaurantId);
     const lines = state.foodCart.items.map((i) => {
       const m = r.menu.find((x) => x.itemId === i.itemId);
-      return { item_id: m.itemId, name: m.name, quantity: i.quantity, final_price: m.price, total: m.price * i.quantity };
+      return { item_id: m.itemId, imageEmoji: m.img, name: m.name, quantity: i.quantity, final_price: m.price, total: m.price * i.quantity };
     });
     const subtotal = lines.reduce((s, l) => s + l.total, 0);
     const total = subtotal ? subtotal + 25 + Math.round(subtotal * 0.05) : 0;
@@ -126,8 +126,9 @@ export function createMockSwiggy({ now = () => Date.now(), seed = 7 } = {}) {
     // ---------- Instamart ----------
     search_products: ({ query = "", addressId }) => {
       const q = query.toLowerCase().split(/\s+/).filter(Boolean);
-      const products = IM_PRODUCTS.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.tags.some((t) => t.includes(w))))
-        .map((p) => ({ productId: p.productId, name: p.name, category: p.category,
+      const score = (p) => q.reduce((n, w) => n + (p.tags.includes(w) ? 2 : 0) + (p.name.toLowerCase().includes(w) ? 1 : 0) + (p.category === w ? 1 : 0), 0);
+      const products = IM_PRODUCTS.map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 12)
+        .map(({ p }) => ({ productId: p.productId, name: p.name, category: p.category, imageEmoji: p.img, tags: p.tags,
           variations: p.variations.map((v) => ({ spinId: v.spinId, skuId: v.skuId, label: v.label, price: price(v), inStock: !state.stockOut.has(v.spinId) })) }));
       return ok({ products, storeId: IM_STORE.storeId, addressId: addressId ?? null, availableFilters: [] });
     },
@@ -162,11 +163,11 @@ export function createMockSwiggy({ now = () => Date.now(), seed = 7 } = {}) {
 
     // ---------- Food ----------
     search_restaurants: ({ query = "" }) => {
-      const q = query.toLowerCase();
+      const q = query.toLowerCase().split(/\s+/).filter(Boolean);
       const h = istHour(now());
-      const list = FOOD_RESTAURANTS.filter((r) => !q || r.name.toLowerCase().includes(q) || r.cuisines.some((c) => c.toLowerCase().includes(q)) || r.menu.some((m) => m.tags.some((t) => q.includes(t))))
-        .map((r) => ({ id: r.restaurantId, name: r.name, cuisines: r.cuisines, distanceKm: r.distanceKm,
-          isOpen: r.open24x7 || h < (r.closesAtHour ?? 24), open24x7: r.open24x7 }));
+      const list = FOOD_RESTAURANTS.filter((r) => !q.length || q.some((w) => r.name.toLowerCase().includes(w) || r.cuisines.some((c) => c.toLowerCase().includes(w)) || r.menu.some((m) => m.tags.includes(w))))
+        .map((r) => ({ id: r.restaurantId, name: r.name, imageEmoji: r.img, cuisines: r.cuisines, distanceKm: r.distanceKm, rating: r.rating,
+          isOpen: r.open24x7 || h < (r.closesAtHour ?? 24), open24x7: r.open24x7, closesAtHour: r.closesAtHour ?? null, avgPrepMinutes: r.avgPrepMinutes }));
       return ok({ restaurants: list });
     },
     search_menu: ({ query = "", restaurantId }) => {
@@ -175,7 +176,7 @@ export function createMockSwiggy({ now = () => Date.now(), seed = 7 } = {}) {
       for (const r of FOOD_RESTAURANTS) {
         if (restaurantId && r.restaurantId !== restaurantId) continue;
         for (const m of r.menu) if (!q.length || q.some((w) => m.name.toLowerCase().includes(w) || m.tags.includes(w)))
-          items.push({ itemId: m.itemId, name: m.name, price: m.price, restaurantId: r.restaurantId, restaurantName: r.name });
+          items.push({ itemId: m.itemId, name: m.name, price: m.price, imageEmoji: m.img, tags: m.tags, restaurantId: r.restaurantId, restaurantName: r.name });
       }
       return ok({ items });
     },

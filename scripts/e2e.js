@@ -3,108 +3,146 @@
 //   MODE=mcp               → engine talks real MCP to `npm run mock` on :8787
 import assert from "node:assert/strict";
 import { Engine } from "../src/core/engine.js";
-import { VirtualClock, HOUR, MIN, fmtIST } from "../src/core/clock.js";
+import { VirtualClock, MIN, fmtIST } from "../src/core/clock.js";
 import { createMockSwiggy } from "../mock-swiggy/tools.js";
+import { RECIPIENTS, FRIENDS, DROP_POINTS, ORGANISER } from "../src/core/demoData.js";
 
 const MODE = process.env.MODE || "inproc";
-
-// Midnight IST, two nights from a fixed "now" (so it's always >24h ahead).
-const START = Date.parse("2026-12-20T09:00:00Z"); // 14:30 IST
+const START = Date.parse("2026-12-20T09:00:00Z");    // 20 Dec 14:30 IST
 const MIDNIGHT = Date.parse("2026-12-21T18:30:00Z"); // 22 Dec 00:00 IST
 
 async function makeEngine() {
-  const clock = new VirtualClock(START, 0); // frozen; we jump explicitly
+  const clock = new VirtualClock(START, 0);
   if (MODE === "mcp") {
     const { createSwiggyClient } = await import("../src/server/mcpClient.js");
     const sw = await createSwiggyClient({ mode: "mock", now: () => clock.now() });
-    await sw.dev.balance(3000); // shared stub process: reset wallet per scenario
+    await sw.dev.balance(5000);
     return { engine: new Engine({ callTool: sw.call, clock }), clock, dev: sw.dev, close: sw.close };
   }
   const mock = createMockSwiggy({ now: () => clock.now() });
-  return { engine: new Engine({ callTool: mock.call, clock }), clock, dev: { priceDrift: async (s, d) => mock.dev.setPriceDrift(s, d), balance: async (b) => mock.dev.setBalance(b) }, close: async () => {} };
+  return { engine: new Engine({ callTool: mock.call, clock }), clock,
+    dev: { priceDrift: async (s, d) => mock.dev.setPriceDrift(s, d), balance: async (b) => mock.dev.setBalance(b) }, close: async () => {} };
 }
 
 async function runUntil(engine, clock, until) {
-  for (let guard = 0; guard < 2000; guard++) {
+  for (let g = 0; g < 3000; g++) {
     const next = engine.nextEventAt();
     if (next == null || next > until) break;
-    clock.jumpTo(next);
-    await engine.tick();
+    clock.jumpTo(next); await engine.tick();
   }
-  clock.jumpTo(until);
-  await engine.tick();
+  clock.jumpTo(until); await engine.tick();
 }
 
-const DROP = { displayText: "Hostel B main gate, Campus, Bengaluru", lat: 12.9716, lng: 77.5946 };
+const DROP = DROP_POINTS[0];
+const friends = (n) => FRIENDS.slice(0, n);
 
-async function happyPath(bakery) {
-  const { engine, clock, close } = await makeEngine();
-  const bundle = await engine.proposeBundle({ occasion: "birthday", likes: "chocolate coffee", budget: 1600, includeBakery: bakery });
-  assert.ok(bundle.legs.length >= 1);
-  let b = await engine.createBooking({ occasion: "birthday", recipientName: "Aditi", dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs,
-    organiser: "Rahul", friends: [{ name: "Sneha" }, { name: "Arjun", isNewUser: true }, { name: "Meera" }, { name: "Kabir" }], message: "Happy Birthday Aditi!" });
-  assert.equal(b.status, "AWAITING_AUTHORISATION");
+async function book(engine, { recipient = RECIPIENTS[0], budget = 1500, tolerancePct = 10, poolMode = "split", nFriends = 4 } = {}) {
+  const bundle = await engine.autoBundle({ occasion: "birthday", interests: recipient.interests, budget, tolerancePct, target: MIDNIGHT });
+  assert.ok(bundle.inRange, `bundle ₹${bundle.priced?.total} outside ₹${bundle.range.lo}–${bundle.range.hi}`);
+  const b = await engine.createBooking({ occasion: "birthday", recipientName: recipient.short, dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs,
+    organiser: ORGANISER, friends: friends(nFriends), poolMode, budget, tolerancePct });
   engine.authorise(b.id);
-  for (const m of b.pool.members) engine.pay(b.id, m.id);
-  assert.equal(engine.view(b.id).status, "CONFIRMED");
-  await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
-  b = engine.view(b.id);
-  assert.equal(b.status, "DELIVERED", `status was ${b.status}`);
-  for (const o of b.orders) console.log(`   ${o.server.padEnd(9)} placed ${fmtIST(o.placedAt)} delivered ${fmtIST(o.deliveredAt)} → ${o.verdict.label}`);
-  assert.ok(b.onTime, "should be on time");
-  assert.equal(b.legs.length, bundle.legs.length);
-  await close();
-  return engine;
+  return { b: engine.view(b.id), bundle };
 }
 
-async function underfunded() {
-  const { engine, clock, close } = await makeEngine();
-  const bundle = await engine.proposeBundle({ occasion: "results", likes: "coffee", budget: 900 });
-  let b = await engine.createBooking({ occasion: "results", recipientName: "Dev", dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs, organiser: "Rahul", friends: ["Sneha", "Arjun"] });
-  engine.authorise(b.id);
-  engine.pay(b.id, "org");
-  await runUntil(engine, clock, MIDNIGHT);
-  b = engine.view(b.id);
-  assert.equal(b.status, "EXPIRED_REFUNDED");
-  assert.equal(b.orders.length, 0);
-  await close();
-}
+const printOrders = (b) => b.orders.forEach((o) => console.log(`   ${o.server.padEnd(9)} ordered ${fmtIST(o.placedAt)} → delivered ${fmtIST(o.deliveredAt)} (${o.verdict.label})`));
 
-async function priceChangeNeedsReapproval() {
-  const { engine, clock, dev, close } = await makeEngine();
-  const bundle = await engine.proposeBundle({ occasion: "birthday", likes: "chocolate", budget: 1200 });
-  let b = await engine.createBooking({ occasion: "birthday", recipientName: "Aditi", dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs, organiser: "Rahul", friends: ["Sneha", "Arjun"], tolerancePct: 5 });
-  engine.authorise(b.id);
-  b.pool.members.forEach((m) => engine.pay(b.id, m.id));
-  await dev.priceDrift(bundle.legs[0].items[0].spinId, 300); // cake price jumps after approval
-  await runUntil(engine, clock, MIDNIGHT - 45 * MIN);
-  assert.equal(engine.view(b.id).status, "NEEDS_REAPPROVAL");
-  assert.equal(engine.view(b.id).orders.length, 0, "guard must block placement");
-  engine.authorise(b.id); // one-tap re-approval
-  await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
-  b = engine.view(b.id);
-  assert.equal(b.status, "DELIVERED");
-  assert.ok(b.onTime, "re-approved order must still keep the planned dispatch time");
-  await close();
-}
+const scenarios = {
+  async "Auto bundles land in budget ± tolerance for every demo recipient"() {
+    const { engine, close } = await makeEngine();
+    for (const r of RECIPIENTS) for (const budget of [800, 1500, 2500]) {
+      const x = await engine.autoBundle({ occasion: "birthday", interests: r.interests, budget, tolerancePct: 10, target: MIDNIGHT });
+      assert.ok(x.inRange, `${r.short} ₹${budget}: got ₹${x.priced?.total}, wanted ₹${x.range.lo}–${x.range.hi}`);
+      if (budget === 1500) console.log(`   ${r.short.padEnd(8)} ₹${x.priced.total} · ${x.legs.map((l) => `${l.server}: ${l.items.map((i) => i.name.split(" (")[0]).join(", ")}`).join(" | ")}`);
+    }
+    await close();
+  },
+  async "Split: everyone accepts and pays → delivered on time"() {
+    const { engine, clock, close } = await makeEngine();
+    const { b } = await book(engine);
+    for (const m of b.pool.members.filter((m) => !m.organiser)) engine.respond(b.id, m.id, true);
+    assert.equal(engine.view(b.id).pool.phase, "PAYMENTS");
+    for (const m of engine.view(b.id).pool.members) engine.pay(b.id, m.id);
+    assert.equal(engine.view(b.id).status, "CONFIRMED");
+    await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
+    const v = engine.view(b.id); printOrders(v);
+    assert.equal(v.status, "DELIVERED"); assert.ok(v.onTime);
+    await close();
+  },
+  async "Optional: 2 decline, shares re-split among the rest"() {
+    const { engine, clock, close } = await makeEngine();
+    const { b } = await book(engine);
+    const fr = b.pool.members.filter((m) => !m.organiser);
+    engine.respond(b.id, fr[0].id, false); engine.respond(b.id, fr[1].id, true); engine.respond(b.id, fr[2].id, false); engine.respond(b.id, fr[3].id, true);
+    const v1 = engine.view(b.id);
+    const payers = v1.pool.members.filter((m) => m.status === "accepted");
+    assert.equal(payers.length, 3);
+    assert.equal(payers.reduce((s, m) => s + m.share, 0), v1.total);
+    for (const m of payers) engine.pay(b.id, m.id);
+    await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
+    assert.equal(engine.view(b.id).status, "DELIVERED");
+    await close();
+  },
+  async "Organiser pays the full amount while requests are pending"() {
+    const { engine, clock, close } = await makeEngine();
+    const { b } = await book(engine);
+    engine.respond(b.id, b.pool.members[1].id, true);
+    engine.payAll(b.id);
+    const v = engine.view(b.id);
+    assert.equal(v.status, "CONFIRMED");
+    assert.equal(v.pool.members[0].share, v.total);
+    await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
+    assert.equal(engine.view(b.id).status, "DELIVERED");
+    await close();
+  },
+  async "Solo mode: no friends, organiser pays"() {
+    const { engine, clock, close } = await makeEngine();
+    const { b } = await book(engine, { poolMode: "solo", recipient: RECIPIENTS[1] });
+    engine.pay(b.id, "org");
+    assert.equal(engine.view(b.id).status, "CONFIRMED");
+    await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
+    const v = engine.view(b.id); printOrders(v);
+    assert.equal(v.status, "DELIVERED"); assert.ok(v.onTime);
+    await close();
+  },
+  async "Friend never replies and organiser doesn't step in → refund at T−24h"() {
+    const { engine, clock, close } = await makeEngine();
+    const { b } = await book(engine, { nFriends: 2 });
+    engine.respond(b.id, b.pool.members[1].id, true);
+    await runUntil(engine, clock, MIDNIGHT);
+    const v = engine.view(b.id);
+    assert.equal(v.status, "EXPIRED_REFUNDED"); assert.equal(v.orders.length, 0);
+    await close();
+  },
+  async "Price rises within tolerance → continues; beyond → Guard asks for re-approval"() {
+    const { engine, clock, dev, close } = await makeEngine();
+    const { b, bundle } = await book(engine, { poolMode: "solo", tolerancePct: 10 });
+    engine.pay(b.id, "org");
+    const item = bundle.legs.find((l) => l.server === "instamart").items[0];
+    await dev.priceDrift(item.spinId, 20);
+    await runUntil(engine, clock, MIDNIGHT - 170 * MIN);
+    assert.notEqual(engine.view(b.id).status, "NEEDS_REAPPROVAL");
+    await dev.priceDrift(item.spinId, 400);
+    await runUntil(engine, clock, MIDNIGHT - 45 * MIN);
+    assert.equal(engine.view(b.id).status, "NEEDS_REAPPROVAL");
+    engine.authorise(b.id);
+    await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
+    const v = engine.view(b.id);
+    assert.equal(v.status, "DELIVERED"); assert.ok(v.onTime);
+    await close();
+  },
+  async "Swiggy Money too low → no order, organiser alerted"() {
+    const { engine, clock, dev, close } = await makeEngine();
+    const { b } = await book(engine, { poolMode: "solo" });
+    engine.pay(b.id, "org");
+    await dev.balance(50);
+    await runUntil(engine, clock, MIDNIGHT);
+    const v = engine.view(b.id);
+    assert.equal(v.orders.length, 0); assert.equal(v.stage.key, "attention");
+    await close();
+  },
+};
 
-async function lowWallet() {
-  const { engine, clock, dev, close } = await makeEngine();
-  const bundle = await engine.proposeBundle({ occasion: "birthday", likes: "chocolate", budget: 1200 });
-  const b = await engine.createBooking({ occasion: "birthday", recipientName: "Aditi", dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs, organiser: "Rahul", friends: ["Sneha"] });
-  engine.authorise(b.id); b.pool.members.forEach((m) => engine.pay(b.id, m.id));
-  await dev.balance(50);
-  await runUntil(engine, clock, MIDNIGHT);
-  assert.equal(engine.view(b.id).legs[0].status, "PAYMENT_FAILED");
-  assert.equal(engine.view(b.id).orders.length, 0);
-  await close();
-}
-
-const t = async (name, fn) => { process.stdout.write(`• ${name}\n`); await fn(); console.log(`  ✓ pass`); };
 console.log(`E2E (${MODE})`);
-await t("Happy path, Instamart only (1 rider)", () => happyPath(false));
-await t("Happy path, bakery cake (Food) + Instamart extras, synced arrival", () => happyPath(true));
-await t("Pool not funded by T−24h → auto refund, no order", underfunded);
-await t("Price rises after approval → Guard blocks → re-approve → delivered", priceChangeNeedsReapproval);
-await t("Swiggy Money too low → no order, organiser alerted", lowWallet);
+for (const [name, fn] of Object.entries(scenarios)) { console.log(`• ${name}`); await fn(); console.log("  ✓ pass"); }
 console.log("All scenarios passed.");
