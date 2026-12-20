@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🎁%3C/text%3E%3C/svg%3E" />
+<title>Little Surprise, Big Smiles · Prototype</title>
+<style>
+  :root {
+    --orange: #fc8019; --orange-d: #e2690a; --ink: #1c1c1e; --ink2: #55585e; --mute: #8a8d93;
+    --line: #ebe7e2; --bg: #fbf8f4; --card: #fff; --green: #1f9d55; --red: #d64545; --amber: #c98a00; --blue: #2f6fde;
+    --r: 14px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 12px 22px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 16px; letter-spacing: -.01em; }
+  .brand .dot { width: 30px; height: 30px; border-radius: 9px; background: var(--orange); color: #fff; display: grid; place-items: center; font-size: 17px; }
+  .brand small { display: block; font-weight: 500; color: var(--mute); font-size: 11.5px; }
+  .badge { font-size: 11.5px; padding: 3px 9px; border-radius: 99px; background: #fff3e8; color: var(--orange-d); font-weight: 600; border: 1px solid #ffd9b8; }
+  .badge.live { background: #e9f7ef; color: var(--green); border-color: #bfe8cf; }
+  .clock { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .clock .time { font-family: var(--mono); font-size: 13px; background: var(--bg); border: 1px solid var(--line); padding: 5px 10px; border-radius: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 10px; font-size: 12.5px; cursor: pointer; color: var(--ink2); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; padding: 18px 22px 40px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .card h2 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .card h2 .n.done { background: var(--green); }
+  .sub { color: var(--ink2); margin: 0 0 14px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .grid .full { grid-column: 1 / -1; }
+  label { display: block; font-size: 12px; color: var(--ink2); font-weight: 600; margin-bottom: 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+  input:focus, select:focus { outline: 2px solid #ffd2ad; border-color: var(--orange); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 0; background: var(--orange); color: #fff; font-weight: 650; padding: 10px 16px; border-radius: 10px; cursor: pointer; font-size: 13.5px; }
+  .btn:hover { background: var(--orange-d); }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.ghost:hover { background: var(--bg); }
+  .btn.dark { background: var(--ink); }
+  .btn.sm { padding: 6px 10px; font-size: 12.5px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); }
+  .check input { width: auto; }
+  .leg { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .leg-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 650; }
+  .leg-h .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; background: #fff3e8; color: var(--orange-d); }
+  .leg-h .tag.food { background: #eef3ff; color: var(--blue); }
+  .items { list-style: none; margin: 8px 0 0; padding: 0; }
+  .items li { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px dashed var(--line); font-size: 13px; }
+  .items li:first-child { border-top: 0; }
+  .items .x { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 13px; margin-left: 8px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; margin-top: 8px; }
+  .kv dt { color: var(--mute); } .kv dd { margin: 0; }
+  .lead { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin-top: 8px; font-size: 10.5px; color: #fff; font-weight: 600; }
+  .lead span { display: grid; place-items: center; white-space: nowrap; overflow: hidden; }
+  .consent { background: #fffaf3; border: 1px solid #ffe2c4; border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--ink2); margin: 12px 0; }
+  .progress { height: 12px; background: #f1ede8; border-radius: 99px; overflow: hidden; margin: 10px 0 6px; }
+  .progress > div { height: 100%; background: linear-gradient(90deg, var(--orange), #ffb066); transition: width .4s; }
+  .members { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+  .member { border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+  .member.paid { background: #f0faf4; border-color: #c7ebd5; }
+  .member b { display: block; } .member small { color: var(--mute); }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: #f1ede8; color: var(--ink2); }
+  .status.ok { background: #e9f7ef; color: var(--green); } .status.bad { background: #fdeceb; color: var(--red); } .status.warn { background: #fff6dc; color: var(--amber); } .status.run { background: #eef3ff; color: var(--blue); }
+  .timeline { position: relative; margin: 12px 0 0; padding-left: 18px; }
+  .timeline::before { content: ""; position: absolute; left: 6px; top: 4px; bottom: 4px; width: 2px; background: var(--line); }
+  .tl { position: relative; padding: 4px 0 10px; font-size: 13px; }
+  .tl::before { content: ""; position: absolute; left: -16px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--line); }
+  .tl.done::before { background: var(--green); border-color: var(--green); }
+  .tl.now::before { background: var(--orange); border-color: var(--orange); box-shadow: 0 0 0 4px #ffe6d1; }
+  .tl small { color: var(--mute); font-family: var(--mono); font-size: 11.5px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px -4px 12px; flex-wrap: wrap; }
+  .tabs button { border: 0; background: none; padding: 8px 10px; font-weight: 650; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; font-size: 13px; }
+  .tabs button.on { color: var(--ink); border-color: var(--orange); }
+  .feed { max-height: 560px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .f { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; font-size: 13px; }
+  .f .who { font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+  .f small { color: var(--mute); font-family: var(--mono); font-size: 11px; margin-left: 6px; }
+  .f.Concierge { border-color: #9b59b6; } .f.Concierge .who { color: #8e44ad; }
+  .f.Pool { border-color: var(--orange); } .f.Pool .who { color: var(--orange-d); }
+  .f.Planner { border-color: var(--blue); } .f.Planner .who { color: var(--blue); }
+  .f.Guard { border-color: var(--red); } .f.Guard .who { color: var(--red); }
+  .f.Dispatcher { border-color: var(--green); } .f.Dispatcher .who { color: var(--green); }
+  .f.Tracker { border-color: #16a085; } .f.Tracker .who { color: #138d75; }
+  .log { font-family: var(--mono); font-size: 11.5px; max-height: 560px; overflow: auto; }
+  .log div { padding: 5px 0; border-bottom: 1px solid #f3f0ec; display: grid; grid-template-columns: 52px 70px 1fr; gap: 8px; }
+  .log .srv { color: var(--orange-d); } .log .srv.food { color: var(--blue); }
+  .log .err { color: var(--red); } .log .t { color: var(--mute); }
+  .log details summary { cursor: pointer; } .log pre { margin: 4px 0 0; white-space: pre-wrap; color: var(--ink2); }
+  .phone { width: 280px; margin: 6px auto; border: 10px solid var(--ink); border-radius: 34px; padding: 18px 12px; min-height: 420px; background: linear-gradient(#fff7ef, #fff); }
+  .phone .notch { width: 90px; height: 6px; background: var(--ink); border-radius: 6px; margin: -10px auto 14px; }
+  .notif { background: #fff; border-radius: 14px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.08); font-size: 12.5px; margin-bottom: 10px; }
+  .notif b { font-size: 11px; color: var(--orange-d); display: block; margin-bottom: 2px; }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .metric { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .metric .v { font-size: 24px; font-weight: 750; letter-spacing: -.02em; } .metric .l { color: var(--mute); font-size: 12px; }
+  .metric .t { font-size: 11px; color: var(--mute); }
+  .err-box { background: #fdeceb; color: var(--red); padding: 9px 12px; border-radius: 10px; font-size: 13px; margin-top: 10px; }
+  .muted { color: var(--mute); } .mono { font-family: var(--mono); }
+  .flow { display: grid; gap: 8px; }
+  .flow .st { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .flow .st .i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: var(--bg); }
+  .flow .st b { display: block; font-size: 13.5px; } .flow .st span { font-size: 12.5px; color: var(--ink2); }
+  .flow code { font-family: var(--mono); font-size: 11.5px; background: #f6f2ed; padding: 1px 5px; border-radius: 5px; }
+  .bk-list { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .bk-list button { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .bk-list button.on { border-color: var(--orange); background: #fff3e8; }
+  main > section:last-child .card { position: sticky; top: 74px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="dot">🎁</div><div>Little Surprise, Big Smiles<small>Friends pool · Swiggy times it to the minute</small></div></div>
+  <span class="badge" id="modeBadge">…</span>
+  <div class="clock">
+    <span class="muted" style="font-size:12px">Virtual clock</span>
+    <span class="time" id="clock">--</span>
+    <div class="seg" id="speeds">
+      <button data-s="1">1×</button><button data-s="60">60×</button><button data-s="600">600×</button><button data-s="3600">3600×</button>
+    </div>
+    <button class="btn sm dark" id="nextEv" title="Jump to the next scheduled agent event">⏭ Next event</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="bk-list" id="bkList"></div>
+
+    <div class="card" id="step1">
+      <h2><span class="n">1</span>Plan the surprise</h2>
+      <p class="sub">Tell the Gift Concierge what you want. It searches Swiggy (read-only tools only) and proposes a bundle.</p>
+      <div class="grid">
+        <div><label>Occasion</label><select id="occasion"><option value="birthday">Birthday</option><option value="results">Exam results</option><option value="farewell">Farewell</option><option value="anniversary">Anniversary</option><option value="exam">Exam-week care pack</option></select></div>
+        <div><label>Recipient</label><input id="recipient" value="Aditi" /></div>
+        <div class="full"><label>What do they love?</label><input id="likes" value="chocolate, coffee" /></div>
+        <div><label>Total budget (₹)</label><input id="budget" type="number" value="1600" min="300" step="50" /></div>
+        <div><label>Deliver exactly at</label><input id="target" type="datetime-local" /></div>
+        <div class="full"><label>Drop point (gate / pickup spot, not a room)</label><input id="drop" value="Hostel B main gate, Campus, Bengaluru" /></div>
+        <div><label>You (organiser)</label><input id="organiser" value="Rahul" /></div>
+        <div><label>Friends chipping in (comma-separated, * = new to Swiggy)</label><input id="friends" value="Sneha, Arjun*, Meera, Kabir" /></div>
+        <div class="full"><label>Card / cake message</label><input id="message" value="Happy Birthday Aditi! 🎂" /></div>
+        <div class="full check"><input type="checkbox" id="bakery" /> <span>Add a bakery cake from Swiggy Food (2nd order, 2nd rider: the planner syncs both arrivals)</span></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="askBtn">✨ Ask the Concierge</button><span class="muted" id="conciergeKind"></span></div>
+      <div id="proposal"></div>
+      <div id="err1"></div>
+    </div>
+
+    <div class="card hidden" id="step2">
+      <h2><span class="n">2</span>Review & authorise</h2>
+      <p class="sub">Real carts were built on Swiggy to get exact totals and ETAs. Approve once; the Guard agent blocks placement if anything changes.</p>
+      <div id="quote"></div>
+    </div>
+
+    <div class="card hidden" id="step3">
+      <h2><span class="n">3</span>Pool</h2>
+      <p class="sub">Each friend opens the link and pays their share by UPI (simulated here). The booking locks only when it's 100% funded, ≥24h before delivery.</p>
+      <div id="pool"></div>
+    </div>
+
+    <div class="card hidden" id="step4">
+      <h2><span class="n">4</span>Live: agents at work</h2>
+      <p class="sub">Use ⏭ Next event or a faster clock to watch re-plans, dispatch, tracking and the recipient nudge.</p>
+      <div id="live"></div>
+    </div>
+
+    <div class="card">
+      <h2>🧪 Failure drills <span class="muted" style="font-weight:500;font-size:12px">(mock Swiggy levers)</span></h2>
+      <p class="sub">Show judges the guardrails. Trigger these after the pool is funded, before dispatch.</p>
+      <div class="row">
+        <button class="btn ghost sm" data-drill="price">Cake price +₹300</button>
+        <button class="btn ghost sm" data-drill="stock">Cake out of stock</button>
+        <button class="btn ghost sm" data-drill="wallet">Swiggy Money → ₹50</button>
+        <button class="btn ghost sm" data-drill="decline">Recipient declines</button>
+        <button class="btn ghost sm" data-drill="reset">Reset levers</button>
+      </div>
+      <div id="drillMsg" class="muted" style="margin-top:8px;font-size:12.5px"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button data-t="feed" class="on">Agent feed</button>
+        <button data-t="mcp">MCP calls</button>
+        <button data-t="phones">Phones</button>
+        <button data-t="dash">Dashboard</button>
+        <button data-t="how">Workflow</button>
+      </div>
+      <div data-p="feed"><div class="feed" id="feed"><p class="muted">Agent decisions will appear here.</p></div></div>
+      <div data-p="mcp" class="hidden"><p class="sub">Every Swiggy MCP tool call, with arguments. Order placement is never blind-retried.</p><div class="log" id="mcp"></div></div>
+      <div data-p="phones" class="hidden">
+        <div class="row" style="justify-content:center;align-items:flex-start">
+          <div><p class="muted" style="text-align:center;margin:0">Recipient</p><div class="phone"><div class="notch"></div><div id="phoneR"><p class="muted" style="text-align:center;font-size:12px">No action needed. They'll get a heads-up ~10 min before arrival.</p></div></div></div>
+          <div><p class="muted" style="text-align:center;margin:0">Organiser</p><div class="phone"><div class="notch"></div><div id="phoneO"></div></div></div>
+        </div>
+      </div>
+      <div data-p="dash" class="hidden"><div class="metrics" id="metrics"></div><p class="muted" style="font-size:12px;margin-top:10px">Pilot thresholds (set before pilot): pool completion ≥60%, on-time ≥85–90%, refunds ≤5%, repeat organisers in 90 days ≥25%.</p></div>
+      <div data-p="how" class="hidden" id="how"></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
