@@ -12,6 +12,7 @@ import { planLeg, arrivalVerdict } from "./planner.js";
 import { authHash, verify, cartTotal } from "./authz.js";
 import { makePool, previewShares, lockShares, allReplied, poolStatus, coverRemaining, refundAll } from "./pool.js";
 import { heuristicConcierge, budgetRange, toLegs } from "./concierge.js";
+import { headsUpText, revealText, waLink } from "./messages.js";
 
 export const RULES = {
   minLeadHours: 24,
@@ -28,7 +29,7 @@ export const RULES = {
 const ID = () => Math.random().toString(36).slice(2, 8);
 
 export class Engine {
-  constructor({ callTool, clock, concierge = null }) {
+  constructor({ callTool, clock, concierge = null, whatsapp = null }) {
     this.clock = clock;
     this.rawCall = callTool;
     this.llmConcierge = concierge;
@@ -36,7 +37,7 @@ export class Engine {
     this.events = [];
     this.mcpLog = [];
     this.feed = [];
-    this.optOuts = new Set();
+    this.whatsappSender = whatsapp; // null → simulated (demo)
     this._lock = Promise.resolve(); // one Swiggy cart per server per account → serialise cart work
   }
 
@@ -133,12 +134,11 @@ export class Engine {
     const now = this.now();
     if (target < now + RULES.minLeadHours * HOUR + 5 * MIN) throw new Error(`Pick a time at least ${RULES.minLeadHours} hours from now, so friends have time to reply.`);
     if (target > now + RULES.maxLeadDays * 24 * HOUR) throw new Error(`You can plan up to ${RULES.maxLeadDays} days ahead.`);
-    if (recipientPhone && this.optOuts.has(recipientPhone)) throw new Error(`${recipientName} has turned off surprise deliveries.`);
     if (!legs?.length) throw new Error("Add at least one item.");
     const org = typeof organiser === "string" ? { name: organiser, short: organiser } : organiser;
 
     const id = `bk_${ID()}`;
-    const b = { id, occasion, recipientName, recipientPhone, dropPoint, target, message, createdAt: now, status: "QUOTING", legs: [], orders: [], budget, tolerancePct };
+    const b = { id, occasion, recipientName, recipientPhone, dropPoint, target, message, createdAt: now, status: "QUOTING", legs: [], orders: [], budget, tolerancePct, whatsapp: [] };
     this.bookings.set(id, b);
 
     const a = await this.call("instamart", "create_address", { displayText: dropPoint.displayText, label: "Surprise drop", lat: dropPoint.lat, lng: dropPoint.lng }, id);
@@ -246,19 +246,10 @@ export class Engine {
     for (const l of b.legs) { l.status = "SCHEDULED"; this.schedule(b.id, l.plan.placeAt, "dispatch", { server: l.server }); }
   }
 
-  recipientDecline(id) {
-    const b = this.must(id);
-    if (b.orders.length) throw new Error("The order is already with Swiggy and can't be cancelled from here.");
-    const refunds = refundAll(b.pool, "recipient declined");
-    b.status = "CANCELLED_BY_RECIPIENT";
-    this.dropEvents(id);
-    this.log(id, "Pool", `${b.recipientName} declined the delivery. ${refunds.length} payment(s) refunded. Nothing was ordered.`, "organiser");
-    return this.view(id);
-  }
-
   async cancel(id) {
     const b = this.must(id);
     if (b.orders.length) throw new Error("The order is already with Swiggy and can't be cancelled from here.");
+    if (!["AWAITING_AUTHORISATION", "POOLING", "CONFIRMED", "PLANNED", "NEEDS_REAPPROVAL"].includes(b.status)) throw new Error(`Cannot cancel in ${b.status}`);
     const refunds = refundAll(b.pool, "organiser cancelled");
     b.status = "CANCELLED"; this.dropEvents(id);
     await this.call("instamart", "delete_address", { addressId: b.addressId }, id);
@@ -377,7 +368,7 @@ export class Engine {
     o.status = r.data.status; o.etaMinutes = r.data.etaMinutes;
     if (!b.recipientNudged && r.data.status !== "DELIVERED" && r.data.etaMinutes <= RULES.recipientNudgeMin) {
       b.recipientNudged = true; b.nudge = { at: this.now(), eta: r.data.etaMinutes };
-      this.log(b.id, "Tracker", `📲 To ${b.recipientName}: "Something's arriving for you at ${b.dropPoint.label || b.dropPoint.displayText} in about ${r.data.etaMinutes} min."`, "recipient");
+      await this.sendWhatsApp(b, "headsup", headsUpText(b, r.data.etaMinutes), { etaMin: r.data.etaMinutes });
     }
     if (r.data.status === "DELIVERED") {
       o.deliveredAt = r.data.deliveredAt ? Date.parse(r.data.deliveredAt) : this.now();
@@ -396,15 +387,28 @@ export class Engine {
     const reimb = b.pool.members.filter((m) => !m.organiser && m.paid).reduce((s, m) => s + m.share, 0);
     b.settlement = { organiserReimbursed: reimb, spentViaSwiggyPay: b.orders.reduce((s, o) => s + (o.total || 0), 0) };
     b.onTime = b.orders.every((o) => o.verdict?.onTime);
+    await this.sendWhatsApp(b, "reveal", revealText(b));
     this.log(b.id, "Pool", `Settled: ₹${reimb} from friends released to ${b.pool.members[0].short}. Drop-point address deleted.`);
     if (b.pool.mode === "split") this.log(b.id, "Tracker", `💌 To friends: "${b.recipientName} got the surprise ${b.onTime ? "right on time" : "(a little off-time)"}. Thanks for chipping in!"`, "friends");
+  }
+
+  // ---------- WhatsApp to the recipient ----------
+  async sendWhatsApp(b, kind, text, extra = {}) {
+    const msg = { kind, at: this.now(), to: b.recipientPhone || null, text, status: "simulated" };
+    if (this.whatsappSender && b.recipientPhone) {
+      try { Object.assign(msg, await this.whatsappSender({ kind, to: b.recipientPhone, booking: b, ...extra })); }
+      catch (e) { msg.status = "failed"; msg.error = e.message; }
+    } else if (!b.recipientPhone) msg.status = "no_number";
+    b.whatsapp.push(msg);
+    const how = { sent: "sent via WhatsApp", simulated: "WhatsApp (simulated)", failed: `WhatsApp failed: ${msg.error}`, no_number: "no WhatsApp number on file" }[msg.status];
+    this.log(b.id, "Tracker", `💬 To ${b.recipientName} (${how}): ${text.replace(/\n+/g, " ")}`, "recipient");
   }
 
   // ---------- views ----------
   must(id) { const b = this.bookings.get(id); if (!b) throw new Error("Booking not found"); return b; }
 
   stage(b) {
-    const CANCEL = { EXPIRED_REFUNDED: "Not fully paid in time · refunded", ABORTED_REFUNDED: "Cancelled · refunded", CANCELLED_BY_RECIPIENT: "Declined by recipient · refunded", CANCELLED: "Cancelled · refunded" };
+    const CANCEL = { EXPIRED_REFUNDED: "Not fully paid in time · refunded", ABORTED_REFUNDED: "Cancelled · refunded", CANCELLED: "Cancelled · refunded" };
     if (CANCEL[b.status]) return { key: "cancelled", label: CANCEL[b.status] };
     if (b.status === "AWAITING_AUTHORISATION") return { key: "review", label: "Review & approve" };
     if (b.status === "POOLING") return { key: "pool", label: b.pool.phase === "REQUESTS" ? "Waiting for friends to reply" : "Collecting payments" };
@@ -421,7 +425,8 @@ export class Engine {
   view(id) {
     const b = this.must(id);
     const nextDispatch = this.events.filter((e) => e.bookingId === id && e.type === "dispatch").map((e) => e.at).sort((x, y) => x - y)[0] ?? null;
-    return { ...b, poolStatus: poolStatus(b.pool), stage: this.stage(b), nextDispatch };
+    const revealPreview = b.pool ? revealText(b) : "";
+    return { ...b, poolStatus: poolStatus(b.pool), stage: this.stage(b), nextDispatch, revealPreview, revealLink: b.recipientPhone ? waLink(b.recipientPhone, revealPreview) : null };
   }
 
   metrics() {

@@ -39,7 +39,7 @@ const friends = (n) => FRIENDS.slice(0, n);
 async function book(engine, { recipient = RECIPIENTS[0], budget = 1500, tolerancePct = 10, poolMode = "split", nFriends = 4 } = {}) {
   const bundle = await engine.autoBundle({ occasion: "birthday", interests: recipient.interests, budget, tolerancePct, target: MIDNIGHT });
   assert.ok(bundle.inRange, `bundle ₹${bundle.priced?.total} outside ₹${bundle.range.lo}–${bundle.range.hi}`);
-  const b = await engine.createBooking({ occasion: "birthday", recipientName: recipient.short, dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs,
+  const b = await engine.createBooking({ occasion: "birthday", recipientName: recipient.short, recipientPhone: recipient.phone, message: `Happy birthday, ${recipient.short}!`, dropPoint: DROP, target: MIDNIGHT, legs: bundle.legs,
     organiser: ORGANISER, friends: friends(nFriends), poolMode, budget, tolerancePct });
   engine.authorise(b.id);
   return { b: engine.view(b.id), bundle };
@@ -69,7 +69,7 @@ const scenarios = {
     assert.equal(v.status, "DELIVERED"); assert.ok(v.onTime);
     await close();
   },
-  async "Optional: 2 decline, shares re-split among the rest"() {
+  async "Optional: 2 decline, shares re-split; WhatsApp reveal names who chipped in"() {
     const { engine, clock, close } = await makeEngine();
     const { b } = await book(engine);
     const fr = b.pool.members.filter((m) => !m.organiser);
@@ -80,7 +80,16 @@ const scenarios = {
     assert.equal(payers.reduce((s, m) => s + m.share, 0), v1.total);
     for (const m of payers) engine.pay(b.id, m.id);
     await runUntil(engine, clock, MIDNIGHT + 60 * MIN);
-    assert.equal(engine.view(b.id).status, "DELIVERED");
+    const v = engine.view(b.id);
+    assert.equal(v.status, "DELIVERED");
+    // WhatsApp: heads-up has no names; reveal names organiser + friends who paid, not those who declined.
+    const heads = v.whatsapp.find((m) => m.kind === "headsup"), reveal = v.whatsapp.find((m) => m.kind === "reveal");
+    assert.ok(heads && reveal, "both WhatsApp messages sent");
+    assert.ok(!heads.text.includes("Rahul"), "heads-up must not reveal the organiser");
+    assert.ok(reveal.text.includes("Rahul Sharma") && reveal.text.includes(fr[1].short) && reveal.text.includes(fr[3].short), reveal.text);
+    assert.ok(!reveal.text.includes(fr[0].short) && !reveal.text.includes(fr[2].short), "decliners not named");
+    assert.ok(reveal.text.includes("Happy birthday"), "card message included");
+    console.log("   WhatsApp reveal: " + reveal.text.split("\n")[0]);
     await close();
   },
   async "Organiser pays the full amount while requests are pending"() {

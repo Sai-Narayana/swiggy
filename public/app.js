@@ -19,7 +19,7 @@ const TIMES = [["00:00", "12:00 AM (midnight)"], ["06:00", "6:00 AM"], ["08:00",
 export function start(api) {
   const S = {
     view: "plan", cat: null, snap: null, bookingId: null, err: "", busy: false, step: 1,
-    plan: { recipientId: null, otherName: "", occasion: "birthday", date: null, time: "00:00", dropId: null, interests: [], budget: 1500, tol: 10, message: "", mode: "split", friends: [] },
+    plan: { recipientId: null, otherName: "", phone: "", occasion: "birthday", date: null, time: "00:00", dropId: null, interests: [], budget: 1500, tol: 10, message: "", mode: "split", friends: [] },
     bundle: null, priced: null, pricing: false, drawer: "feed", drawerOpen: false,
   };
   const P = S.plan;
@@ -55,6 +55,7 @@ export function start(api) {
   function pickRecipient(id, rerender = true) {
     P.recipientId = id;
     const r = recipient();
+    P.phone = r?.phone || "";
     if (r) { P.interests = [...r.interests]; P.dropId = r.dropId; P.message = `Happy ${P.occasion === "birthday" ? "birthday" : "day"}, ${r.short}! 💛`; }
     S.bundle = null; S.priced = null;
     if (rerender) render();
@@ -127,6 +128,8 @@ export function start(api) {
           <button class="person ${P.recipientId === "other" ? "on" : ""}" data-rec="other"><span class="av" style="background:#93959f">+</span><b>Someone else</b><small>Type a name, pick interests next</small></button>
         </div>
         ${P.recipientId === "other" ? `<div style="margin-top:12px"><input type="text" id="otherName" placeholder="Their name" value="${esc(P.otherName)}" /></div>` : ""}</div>
+        <div class="field"><span class="flabel">Their WhatsApp number</span><input type="text" id="phone" inputmode="tel" autocomplete="off" placeholder="+91 98765 43210" value="${esc(P.phone)}" />
+          <div class="help">On delivery they get a WhatsApp message saying who planned the surprise and who chipped in. About 10 minutes before, a short heads-up to go to the gate, without names.</div></div>
         <div class="field"><span class="flabel">Occasion</span><div class="chips">${S.cat.OCCASIONS.map((x) => `<button class="chip ${P.occasion === x.id ? "on" : ""}" data-occ="${x.id}">${x.img} ${esc(x.label)}</button>`).join("")}</div></div>
         <div class="field"><span class="flabel">Deliver exactly at</span>
           <div class="row2"><select id="date" aria-label="Date">${dateOptions().map((o) => `<option value="${o.v}" ${o.v === P.date ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
@@ -187,6 +190,7 @@ export function start(api) {
     const root = $("#steps");
     root.querySelectorAll("[data-rec]").forEach((b) => b.addEventListener("click", () => pickRecipient(b.dataset.rec)));
     $("#otherName")?.addEventListener("change", (e) => { P.otherName = e.target.value; renderPlanParts(); });
+    $("#phone")?.addEventListener("change", (e) => { P.phone = e.target.value.trim(); });
     root.querySelectorAll("[data-occ]").forEach((b) => b.addEventListener("click", () => { P.occasion = b.dataset.occ; S.bundle = null; renderPlanParts(); }));
     $("#date")?.addEventListener("change", (e) => { P.date = e.target.value; renderPlanParts(); });
     $("#time")?.addEventListener("change", (e) => { P.time = e.target.value; S.bundle = null; renderPlanParts(); });
@@ -257,7 +261,7 @@ export function start(api) {
   async function createBooking() {
     S.busy = true; setErr(); renderCart();
     try {
-      const b = await api.create({ occasion: occasion().label.toLowerCase(), recipientName: recipientName(), dropPoint: drop(), target: target(),
+      const b = await api.create({ occasion: occasion().label.toLowerCase(), recipientName: recipientName(), recipientPhone: P.phone || null, dropPoint: drop(), target: target(),
         legs: S.bundle.legs, organiser: S.cat.ORGANISER, friends: P.mode === "split" ? S.cat.FRIENDS.filter((f) => P.friends.includes(f.id)) : [],
         poolMode: P.mode, budget: P.budget, tolerancePct: P.tol, message: P.message });
       S.busy = false; S.snap = await api.state(); go("track", b.id);
@@ -303,7 +307,7 @@ export function start(api) {
       ${b.status === "AWAITING_AUTHORISATION" ? reviewPanel(b) : ""}
       ${b.status === "POOLING" ? poolPanel(b) : ""}
       ${ordersPanel(b)}
-      ${b.recipientNudged ? `<div class="panel"><h3>What ${esc(b.recipientName)} saw</h3><div class="notif"><span class="ic" aria-hidden="true">🎁</span><div><b>Swiggy · ${clock12(b.nudge?.at ?? b.target - 10 * MIN)}</b><p>Something's arriving for you at ${esc(d)} in about ${b.nudge?.eta ?? 10} minutes. Head down!</p></div></div></div>` : ""}
+      ${whatsappPanel(b)}
       ${detailsPanel(b)}
     </div>`;
     bindTrack(b);
@@ -354,9 +358,22 @@ export function start(api) {
           <div class="st">${o ? `<b>${esc(statusText(o))}</b>${o.verdict ? ` · ${esc(o.verdict.label)}` : ""}` : /CANCEL|REFUND/.test(b.status) ? "Not ordered" : `Goes to Swiggy at <b>${clock12(l.plan.placeAt)}</b>, ${l.plan.leadMin} min before ${clock12(b.target)}`}</div></div>`; }).join("")}</div>`;
   }
 
+  function whatsappPanel(b) {
+    if (/CANCEL|REFUND/.test(b.status) || b.status === "AWAITING_AUTHORISATION") return "";
+    const sent = b.whatsapp || [];
+    const reveal = sent.find((m) => m.kind === "reveal");
+    const tag = (m) => ({ sent: "Sent via WhatsApp", simulated: "Simulated in this demo", failed: `Not sent: ${m.error}`, no_number: "No WhatsApp number" }[m.status] || "");
+    const bubble = (text, at, note) => `<div class="wa-b"><div>${esc(text).replace(/\n/g, "<br>")}</div><span>${note ? esc(note) + " · " : ""}${at ? clock12(at) : ""}${at ? " ✓✓" : ""}</span></div>`;
+    return `<div class="panel"><h3>WhatsApp to ${esc(b.recipientName)}</h3>
+      <p class="sub">${b.recipientPhone ? esc(b.recipientPhone) : "No number added"} · ${reveal ? "Sent on delivery" : "The reveal goes out the moment it's delivered"}</p>
+      <div class="wa">${sent.map((m) => bubble(m.text, m.at, tag(m))).join("")}
+        ${reveal ? "" : `<div class="wa-b pending"><div>${esc(b.revealPreview).replace(/\n/g, "<br>")}</div><span>Preview · sends on delivery</span></div>`}</div>
+      ${b.revealLink ? `<a class="btn line sm wa-link" href="${esc(b.revealLink)}" target="_blank" rel="noopener">Open in WhatsApp</a>` : ""}</div>`;
+  }
+
   function detailsPanel(b) {
     return `<div class="panel"><h3>Details</h3><dl class="kv"><dt>For</dt><dd>${esc(b.recipientName)} · ${esc(b.occasion)}</dd><dt>Deliver at</dt><dd>${esc(when(b.target))}</dd><dt>Drop point</dt><dd>${esc(b.dropPoint.displayText)}</dd>${b.message ? `<dt>Message</dt><dd>${esc(b.message)}</dd>` : ""}<dt>Total</dt><dd>${rupee(b.total)}</dd></dl>
-      ${["POOLING", "CONFIRMED", "PLANNED"].includes(b.status) && !b.orders.length ? `<p class="note">${esc(b.recipientName)} can decline a surprise any time before it's ordered. <button class="link" data-act="rdecline">Demo: ${esc(b.recipientName)} declines</button></p>` : ""}</div>`;
+      ${["CONFIRMED", "PLANNED", "NEEDS_REAPPROVAL"].includes(b.status) && !b.orders.length ? `<p class="note">Everyone's money is held until the order goes to Swiggy${b.nextDispatch ? ` at ${clock12(b.nextDispatch)}` : ""}. Cancel before then and everyone is refunded; after that it can't be cancelled. <button class="link" data-act="cancel">Cancel surprise</button></p>` : ""}</div>`;
   }
 
   function bindTrack(b) {
@@ -370,7 +387,6 @@ export function start(api) {
         if (a === "pay") await api.pay(b.id, m);
         if (a === "payall") await api.payAll(b.id);
         if (a === "cancel") await api.cancel(b.id);
-        if (a === "rdecline") await api.decline(b.id);
       } catch (e) { alertBox(e.message); }
       S.snap = await api.state(); renderTrack(); renderDrawer();
     }));

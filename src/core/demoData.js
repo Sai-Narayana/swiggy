@@ -19,12 +19,12 @@ export const OCCASIONS = [
 ];
 
 export const RECIPIENTS = [
-  { id: "r_aditi", name: "Aditi Rao", short: "Aditi", interests: ["chocolate", "coffee", "books", "plants"], note: "Final-year CSE, lives on coffee", dropId: "d_hostelB" },
-  { id: "r_rohan", name: "Rohan Mehta", short: "Rohan", interests: ["cricket", "gaming", "biryani", "movie"], note: "Hostel cricket captain", dropId: "d_hostelA" },
-  { id: "r_priya", name: "Priya Nair", short: "Priya", interests: ["skincare", "flowers", "dessert", "aesthetic"], note: "Decorates every room she lives in", dropId: "d_girlsC" },
-  { id: "r_karthik", name: "Karthik S", short: "Karthik", interests: ["fitness", "healthy", "music", "coffee"], note: "6 am gym, every day", dropId: "d_sports" },
-  { id: "r_ananya", name: "Ananya Das", short: "Ananya", interests: ["anime", "boba", "art", "cute"], note: "Sketchbook always in her bag", dropId: "d_girlsC" },
-  { id: "r_dev", name: "Dev Patel", short: "Dev", interests: ["momos", "football", "music", "movie"], note: "Plays FIFA at 2 am", dropId: "d_library" },
+  { id: "r_aditi", phone: "+91 90000 00001", name: "Aditi Rao", short: "Aditi", interests: ["chocolate", "coffee", "books", "plants"], note: "Final-year CSE, lives on coffee", dropId: "d_hostelB" },
+  { id: "r_rohan", phone: "+91 90000 00002", name: "Rohan Mehta", short: "Rohan", interests: ["cricket", "gaming", "biryani", "movie"], note: "Hostel cricket captain", dropId: "d_hostelA" },
+  { id: "r_priya", phone: "+91 90000 00003", name: "Priya Nair", short: "Priya", interests: ["skincare", "flowers", "dessert", "aesthetic"], note: "Decorates every room she lives in", dropId: "d_girlsC" },
+  { id: "r_karthik", phone: "+91 90000 00004", name: "Karthik S", short: "Karthik", interests: ["fitness", "healthy", "music", "coffee"], note: "6 am gym, every day", dropId: "d_sports" },
+  { id: "r_ananya", phone: "+91 90000 00005", name: "Ananya Das", short: "Ananya", interests: ["anime", "boba", "art", "cute"], note: "Sketchbook always in her bag", dropId: "d_girlsC" },
+  { id: "r_dev", phone: "+91 90000 00006", name: "Dev Patel", short: "Dev", interests: ["momos", "football", "music", "movie"], note: "Plays FIFA at 2 am", dropId: "d_library" },
 ];
 
 export const FRIENDS = [

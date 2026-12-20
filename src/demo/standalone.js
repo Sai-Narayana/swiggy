@@ -16,7 +16,7 @@ const ok = async (fn) => JSON.parse(JSON.stringify(await fn())); // detach from 
 start({
   standalone: true,
   catalog: () => ok(() => demo),
-  state: () => ok(() => ({ ...engine.snapshot(), mode: "browser", concierge: "heuristic" })),
+  state: () => ok(() => ({ ...engine.snapshot(), mode: "browser", concierge: "heuristic", whatsapp: "simulated" })),
   bundle: (b) => ok(() => engine.autoBundle(b)),
   price: (legs) => ok(() => engine.price(legs)),
   create: (b) => ok(() => engine.createBooking(b)),
@@ -25,7 +25,6 @@ start({
   pay: (id, m) => ok(() => engine.pay(id, m)),
   payAll: (id) => ok(() => engine.payAll(id)),
   cancel: (id) => ok(() => engine.cancel(id)),
-  decline: (id) => ok(() => engine.recipientDecline(id)),
   clock: async (b) => { if (b.speed != null) clock.setSpeed(b.speed); if (b.jump === "next") { const n = engine.nextEventAt(); if (n) clock.jumpTo(n); await engine.tick(); } return { now: clock.now() }; },
   dev: async (lever, b) => {
     if (lever === "price-drift") mock.dev.setPriceDrift(b.spinId, b.delta);

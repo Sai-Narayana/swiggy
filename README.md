@@ -36,6 +36,8 @@ The dark bar at the bottom is the **demo clock**: *Skip to next step* jumps to t
 | `staging` | `https://mcp-staging.swiggy.com/{im,food}` | OAuth 2.1 + PKCE via `npm run login -- --mode staging` |
 | `prod` | `https://mcp.swiggy.com/{im,food}` | invite-only, after ≥48h green staging |
 
+**WhatsApp to the recipient:** about 10 minutes before arrival, a heads-up to go to the gate (no names). On delivery, a reveal: who planned it, who chipped in, and the card message. With `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` set, messages go through the WhatsApp Cloud API using approved templates `surprise_headsup` and `surprise_reveal` (business-initiated messages need approved templates and an opted-in recipient). Without them, messages are simulated and the tracker offers an **Open in WhatsApp** link.
+
 Optional: `ANTHROPIC_API_KEY=...` switches the concierge to a Claude tool-use loop (read-only tools, validated IDs). Without it, a deterministic concierge is used.
 
 ## What's in the repo
@@ -58,8 +60,9 @@ docs/WORKFLOW.md    the agentic workflow
 4. Organiser pays the full amount while requests are still pending ✓
 5. Solo mode → delivered on time ✓
 6. A friend never replies and nobody steps in → auto-refund at T−24h, no order ✓
-7. Price rise within tolerance continues; beyond tolerance → Guard asks for re-approval ✓
-8. Swiggy Money too low → no order, organiser alerted ✓
+7. WhatsApp reveal names the organiser and friends who paid (not those who declined); heads-up names no one ✓
+8. Price rise within tolerance continues; beyond tolerance → Guard asks for re-approval ✓
+9. Swiggy Money too low → no order, organiser alerted ✓
 
 ## Demo data
 

@@ -9,6 +9,7 @@ import { VirtualClock } from "../core/clock.js";
 import { createSwiggyClient } from "./mcpClient.js";
 import { makeLlmConcierge } from "./llmConcierge.js";
 import * as demo from "../core/demoData.js";
+import { makeWhatsAppSender } from "./whatsapp.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const MODE = process.env.SWIGGY_MODE || "mock";
@@ -17,7 +18,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const clock = new VirtualClock(Date.now(), 1);
 const swiggy = await createSwiggyClient({ mode: MODE, now: () => clock.now() });
 const concierge = makeLlmConcierge();
-const engine = new Engine({ callTool: swiggy.call, clock, concierge });
+const whatsapp = makeWhatsAppSender();
+const engine = new Engine({ callTool: swiggy.call, clock, concierge, whatsapp });
 
 // Scheduler: process due events. In production this is a durable job queue (e.g. a DB-backed
 // scheduler) so dispatches survive restarts; here an interval is enough.
@@ -32,7 +34,7 @@ const wrap = (fn) => async (req, res) => {
   try { res.json(await fn(req)); } catch (e) { res.status(400).json({ error: e.message }); }
 };
 
-app.get("/api/state", wrap(() => ({ ...engine.snapshot(), mode: MODE, concierge: concierge ? "llm" : "heuristic" })));
+app.get("/api/state", wrap(() => ({ ...engine.snapshot(), mode: MODE, concierge: concierge ? "llm" : "heuristic", whatsapp: whatsapp ? "cloud" : "simulated" })));
 app.get("/api/catalog", wrap(() => demo));
 app.post("/api/bundle", wrap((req) => engine.autoBundle(req.body)));
 app.post("/api/price", wrap((req) => engine.price(req.body.legs)));
@@ -42,7 +44,6 @@ app.post("/api/bookings/:id/pay", wrap((req) => engine.pay(req.params.id, req.bo
 app.post("/api/bookings/:id/respond", wrap((req) => engine.respond(req.params.id, req.body.memberId, !!req.body.accept)));
 app.post("/api/bookings/:id/payall", wrap((req) => engine.payAll(req.params.id)));
 app.post("/api/bookings/:id/cancel", wrap((req) => engine.cancel(req.params.id)));
-app.post("/api/bookings/:id/decline", wrap((req) => engine.recipientDecline(req.params.id)));
 app.post("/api/clock", wrap(async (req) => {
   if (req.body.speed != null) clock.setSpeed(Number(req.body.speed));
   if (req.body.jump === "next") { const n = engine.nextEventAt(); if (n) clock.jumpTo(n); await engine.tick(); }
@@ -58,4 +59,4 @@ app.post("/api/dev/:lever", wrap(async (req) => {
   throw new Error("unknown lever");
 }));
 
-app.listen(PORT, () => console.log(`[app] http://localhost:${PORT}  (Swiggy MCP mode: ${MODE}, concierge: ${concierge ? "LLM" : "deterministic"})`));
+app.listen(PORT, () => console.log(`[app] http://localhost:${PORT}  (Swiggy MCP mode: ${MODE}, concierge: ${concierge ? "LLM" : "deterministic"}, WhatsApp: ${whatsapp ? "Cloud API" : "simulated"})`));

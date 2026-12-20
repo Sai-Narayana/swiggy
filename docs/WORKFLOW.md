@@ -35,8 +35,9 @@ friends pay ─────────────────►   reminders T
                                                                           checkout / place_food_order  paymentMethod:"SwiggyPay"
                                  ambiguous failure → get_orders / get_food_orders first, never blind retry
                                8 TRACKER every 2 min ──────────────────► track_order / track_food_order
-recipient: heads-up at ETA ≤10m  on-time verdict (window T−10 … T+2)
-                                 all delivered → delete_address, escrow reimburses organiser, thank-you to friends
+recipient WhatsApp: heads-up at ETA ≤10m (no names)  on-time verdict (window T−10 … T+2)
+                                 all delivered → WhatsApp reveal to recipient (who planned it, who chipped in, card message)
+                                 → delete_address, escrow reimburses organiser, thank-you to friends
 ```
 
 ## Booking state machine
@@ -47,7 +48,7 @@ QUOTING → AWAITING_AUTHORISATION → POOLING → CONFIRMED → PLANNED → (or
                                       │            └──────────┴─► NEEDS_REAPPROVAL ─(approve)─► back
                                       │                                  └─(no reply by T−20m)─► ABORTED_REFUNDED
                                       └─(not funded by T−24h)─► EXPIRED_REFUNDED
-   recipient declines before dispatch ─► CANCELLED_BY_RECIPIENT (refund)
+   organiser cancels before dispatch ─► CANCELLED (refund)
 ```
 
 ## Dispatch planner
@@ -64,7 +65,7 @@ Defaults: handover 2 min, slack 1 min, P85 factor 1.15, on-time window target �
 | Swiggy MCP fact | Design response |
 |---|---|
 | No delivery-time or slot parameter on `checkout` / `place_food_order` | Our app holds the booking and places the real order ~25–30 min before the target. Production ask: slot-based fulfilment. |
-| Orders can't be cancelled via MCP | Place late, never days ahead. Recipient can decline only before dispatch. |
+| Orders can't be cancelled via MCP | Place late, never days ahead. Money is held until dispatch, so the organiser can cancel and refund everyone until then. |
 | UPI returns `PENDING_PAYMENT` and needs the user to approve in a UPI app | Unattended dispatch uses `SwiggyPay` (inline debit, no polling). If it fails → organiser alerted, nothing retried. |
 | Checkout needs explicit confirmation of cart, total and address, and re-confirmation on change | Surprise Authorisation hash + ceiling; the Guard blocks placement on any change. Raised with Swiggy as a standing-authorisation question. |
 | Order placement is non-idempotent | Check-then-retry via `get_orders` / `get_food_orders`; the MCP client never auto-retries order tools. |

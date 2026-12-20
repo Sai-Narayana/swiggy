@@ -20,7 +20,6 @@ start({
   pay: (id, memberId) => j("POST", `/api/bookings/${id}/pay`, { memberId }),
   payAll: (id) => j("POST", `/api/bookings/${id}/payall`),
   cancel: (id) => j("POST", `/api/bookings/${id}/cancel`),
-  decline: (id) => j("POST", `/api/bookings/${id}/decline`),
   clock: (b) => j("POST", "/api/clock", b),
   dev: (lever, b) => j("POST", `/api/dev/${lever}`, b),
 });
