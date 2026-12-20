@@ -1,0 +1,21 @@
+{
+  "name": "little-surprise-big-smiles",
+  "version": "1.0.0",
+  "description": "Precision-timed pooled gifting on Swiggy MCP (Food for Thought 2.0 prototype)",
+  "scripts": {
+    "mock": "node mock-swiggy/server.js",
+    "app": "node src/server/index.js",
+    "dev": "node scripts/dev.js",
+    "test": "node scripts/e2e.js",
+    "build:demo": "node scripts/build-demo.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module"
+}
