@@ -7,6 +7,7 @@ Swiggy Food for Thought
 
 A student plans a surprise (say a midnight birthday at the hostel gate). An AI concierge builds the gift bundle from Swiggy, friends pay their share, and a set of agents places the real Swiggy order(s) at the right moment so they arrive on time. The workflow runs on **Swiggy Builders Club MCP**.
 
+→ **New to the project? Start with [`docs/HANDOVER.md`](docs/HANDOVER.md)** (full context, decisions, to-dos, and a briefing to paste into any AI assistant).
 → Full workflow, state machine and the docs reasoning behind each choice: [`docs/WORKFLOW.md`](docs/WORKFLOW.md)
 
 ## Run it
